@@ -34,4 +34,8 @@ Read a company's books from TallyPrime once, then browse, filter and export them
 
 ## Hosted version (Vercel)
 
-Import this repo in Vercel; `vercel.json` serves the `site/` folder as a static site (no build step). The hosted page can't reach Tally yet: it has no `/tally` server, and browsers stop an https page from calling Tally on `http://localhost`. Until it goes through the Bolt Yards GSTR extension's Tally connection, read your books with the local version above. Only `post()` in `site/js/tally.js` needs to change for that.
+Import this repo in Vercel; `vercel.json` serves the `site/` folder as a static site (no build step).
+
+The hosted page reaches Tally through the **GSTR downloader by BoltYards.com** Chrome extension (1.21.0 or later), the same extension the GST Recon site uses. Its `tally-bridge.js` runs on this site and relays requests to Tally on the user's computer; the port is the one set in the extension popup under **Tally connection**. The extension only lets this site *read* from Tally (plain Export requests), and only from these addresses: `https://bolt-for-tally.vercel.app`, `https://tally.boltyards.com` and `http://localhost:8080`. A new address must be added to the extension's `manifest.json` and `BOLT_SITES` in `background.js`.
+
+Without the extension (or with an older one) the home page says so. On `localhost:8080` the site uses the local server instead; setting `localStorage.tx_via = 'ext'` there forces the extension path for testing.

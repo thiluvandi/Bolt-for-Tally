@@ -2,12 +2,14 @@
 // years already kept in this browser.
 
 import { h, date, hashFor } from './ui.js';
-import { getPort, setPort, listCompanies, financialYears, loadYear, datasetKey } from './tally.js';
+import { getPort, setPort, listCompanies, financialYears, loadYear, datasetKey, connection, usesExtension, MIN_EXT } from './tally.js';
 import { listDatasets, saveDataset, deleteDataset, getDataset } from './store.js';
 
 let companies = null, connError = '', busy = null;
 
 export async function homeView(main, params) {
+  const conn = await connection();
+  const viaExt = conn.mode !== 'server';
   const stored = await listDatasets();
   const storedKeys = new Set(stored.map(d => d.key));
   main.innerHTML = `
@@ -21,14 +23,19 @@ export async function homeView(main, params) {
     <div class="card-head"><h2>1. Connect to Tally</h2>
       <span class="pill ${companies ? 'ok' : connError ? 'bad' : ''}">${companies ? 'Connected' : connError ? 'Not connected' : 'Not checked'}</span></div>
     <div class="row">
-      <label class="fld"><span>Tally port</span><input id="port" inputmode="numeric" value="${h(getPort())}" size="6"></label>
-      <button class="btn" id="connect">${companies ? 'Check again' : 'Connect'}</button>
+      ${viaExt ? `<div class="via">${conn.mode === 'extension'
+        ? `Through the <b>GSTR downloader by BoltYards.com</b> extension (v${h(conn.version)}). Tally's port is set in the extension popup › <b>Tally connection</b>.`
+        : conn.mode === 'old'
+          ? `Your <b>GSTR downloader by BoltYards.com</b> extension is v${h(conn.version)}. Update it to ${MIN_EXT} or later, then reload this page.`
+          : `This site reads Tally through the <b>GSTR downloader by BoltYards.com</b> Chrome extension (${MIN_EXT} or later). Install or turn it on, then reload this page.`}</div>`
+      : `<label class="fld"><span>Tally port</span><input id="port" inputmode="numeric" value="${h(getPort())}" size="6"></label>`}
+      <button class="btn" id="connect" ${viaExt && conn.mode !== 'extension' ? 'disabled' : ''}>${companies ? 'Check again' : 'Connect'}</button>
     </div>
     ${connError ? `<p class="err">${h(connError)}</p>
       <details class="help"><summary>How to let Tally answer</summary>
       <ol><li>Open TallyPrime and load the company.</li>
       <li>Press <b>F1</b> (Help) › <b>Settings</b> › <b>Connectivity</b> › <b>Client/Server configuration</b>.</li>
-      <li>Set <b>TallyPrime acts as</b> to <b>Server</b> (or Both), note the <b>Port</b>, save, and enter that port above.</li></ol></details>` : ''}
+      <li>Set <b>TallyPrime acts as</b> to <b>Server</b> (or Both), note the <b>Port</b>, save, and enter that port ${viaExt ? 'in the extension popup › <b>Tally connection</b>' : 'above'}.</li></ol></details>` : ''}
   </section>
 
   <section class="card">
@@ -63,7 +70,8 @@ export async function homeView(main, params) {
   </section>`;
 
   main.querySelector('#connect').addEventListener('click', () => connect(main, params));
-  main.querySelector('#port').addEventListener('keydown', e => { if (e.key === 'Enter') connect(main, params); });
+  const portBox = main.querySelector('#port');
+  if (portBox) portBox.addEventListener('keydown', e => { if (e.key === 'Enter') connect(main, params); });
   main.querySelectorAll('[data-load]').forEach(b => b.addEventListener('click', () => {
     const c = companies.find(x => x.name === b.dataset.load);
     read(main, params, c, +b.dataset.fy);
@@ -81,13 +89,15 @@ export async function homeView(main, params) {
     window.dispatchEvent(new Event('datasetchange'));
   }));
 
-  if (!companies && !connError && !busy) connect(main, params, true);
+  if (!companies && !connError && !busy && (!viaExt || conn.mode === 'extension')) connect(main, params, true);
 }
 
 async function connect(main, params, quiet) {
   const port = (main.querySelector('#port') || {}).value || getPort();
-  if (!/^\d{4,5}$/.test(port.trim())) { connError = 'Enter the port number Tally uses (often 9000).'; return homeView(main, params); }
-  setPort(port.trim());
+  if (!usesExtension) {
+    if (!/^\d{4,5}$/.test(port.trim())) { connError = 'Enter the port number Tally uses (often 9000).'; return homeView(main, params); }
+    setPort(port.trim());
+  }
   try { companies = await listCompanies(port.trim()); connError = ''; }
   catch (e) { companies = null; connError = e.message; }
   if (!quiet || companies || connError) return homeView(main, params);

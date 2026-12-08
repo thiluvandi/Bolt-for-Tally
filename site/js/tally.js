@@ -58,13 +58,78 @@ function envelope(id, collection, vars = {}) {
 const coll = (id, type, fetch) => `<COLLECTION NAME="${id}" ISMODIFY="No"><TYPE>${type}</TYPE><FETCH>${fetch}</FETCH></COLLECTION>`;
 
 // ── transport ─────────────────────────────────────────────────────────────
-// The hosted copy (GitHub Pages) has no /tally server and can't call Tally on
-// http://localhost from an https page, so say so instead of failing oddly.
+// Two ways to reach Tally:
+//  - 'server': the local server.ps1 forwards POST /tally (http://localhost:8080).
+//  - 'extension': the GSTR downloader by BoltYards.com extension (1.21.0+)
+//    relays read-only requests (its tally-bridge.js runs on this site). An
+//    https page can't call Tally on http://localhost itself, so the hosted
+//    site always goes this way. The Tally port is the one set in the
+//    extension popup's "Tally connection".
+// On localhost, setting localStorage tx_via = 'ext' forces the extension (for testing).
 export const isHosted = !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-const HOSTED_MSG = 'This online version can\'t connect to Tally yet. To read your books, run Bolt for Tally on your computer: double-click "Start Bolt for Tally.cmd" and use http://localhost:8080.';
+export const MIN_EXT = '1.21.0';
+const EXT_NAME = 'GSTR downloader by BoltYards.com';
+const forceExt = (() => { try { return localStorage.getItem('tx_via') === 'ext'; } catch { return false; } })();
+export const usesExtension = isHosted || forceExt;
+
+const verNum = v => String(v || '0').split('.').map(Number).reduce((a, n) => a * 1000 + (n || 0), 0);
+let extVersion = null, pinging = null;
+
+/** Ask the extension's bridge whether it is on this page. Resolves to its version or null. */
+export function pingExtension(timeout = 1500) {
+  if (extVersion) return Promise.resolve(extVersion);
+  if (pinging) return pinging;
+  pinging = new Promise(resolve => {
+    const done = v => { window.removeEventListener('message', on); clearTimeout(t); pinging = null; if (v) extVersion = v; resolve(v || null); };
+    const on = e => { if (e.source === window && e.data && e.data.type === 'GSTR_EXT_PONG' && e.data.tally === 'read') done(e.data.version); };
+    window.addEventListener('message', on);
+    const t = setTimeout(() => done(null), timeout);
+    window.postMessage({ type: 'GSTR_EXT_PING' }, location.origin);
+  });
+  return pinging;
+}
+
+let reqId = 0;
+function viaExtension(xml) {
+  const id = `bt${Date.now()}_${++reqId}`;
+  return new Promise((resolve, reject) => {
+    const on = e => {
+      if (e.source !== window || !e.data || e.data.type !== 'GSTR_TALLY_RESPONSE' || e.data.id !== id) return;
+      window.removeEventListener('message', on); clearTimeout(t);
+      if (e.data.ok && e.data.data && typeof e.data.data.xml === 'string') resolve(e.data.data.xml);
+      else reject(new Error(e.data.error || 'The extension could not reach Tally.'));
+    };
+    window.addEventListener('message', on);
+    const t = setTimeout(() => { window.removeEventListener('message', on); reject(new Error('Tally took too long to answer.')); }, 10 * 60 * 1000);
+    window.postMessage({ type: 'GSTR_TALLY_REQUEST', id, op: 'export', payload: { xml } }, location.origin);
+  });
+}
+
+/** How this page reaches Tally: { mode: 'server' | 'extension' | 'missing' | 'old', version }. */
+export async function connection() {
+  if (!usesExtension) return { mode: 'server' };
+  const v = await pingExtension();
+  if (!v) return { mode: 'missing' };
+  if (verNum(v) < verNum(MIN_EXT)) return { mode: 'old', version: v };
+  return { mode: 'extension', version: v };
+}
+const missingMsg = () => `Install or turn on the "${EXT_NAME}" Chrome extension (${MIN_EXT} or later), then reload this page. It connects this site to Tally on your computer.`;
 
 export async function post(xml, port = getPort()) {
-  if (isHosted) throw new Error(HOSTED_MSG);
+  if (usesExtension) {
+    const c = await connection();
+    if (c.mode === 'missing') throw new Error(missingMsg());
+    if (c.mode === 'old') throw new Error(`Your "${EXT_NAME}" extension is version ${c.version}. Update it to ${MIN_EXT} or later, then reload this page.`);
+    let text;
+    try { text = await viaExtension(xml); }
+    catch (e) {
+      if (/not allowed/i.test(e.message)) throw new Error(`The extension doesn't allow this site yet. Update "${EXT_NAME}" to ${MIN_EXT} or later.`);
+      throw e;
+    }
+    const le = text.match(/<LINEERROR>([^<]*)/);
+    if (le) throw new Error('Tally: ' + decode(le[1]));
+    return text;
+  }
   let r;
   try {
     r = await fetch('/tally', { method: 'POST', headers: { 'Content-Type': 'text/xml', 'X-Tally-Port': String(port) }, body: xml });

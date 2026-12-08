@@ -98,6 +98,7 @@ input[type="checkbox"] { min-height: 0; accent-color: var(--ink); width: 15px; h
 .fld.grow { flex: 1 1 200px; }
 .fld.grow input { width: 100%; }
 .chk { display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-weight: 500; align-self: end; min-height: 36px; }
+.via { max-width: 620px; color: var(--ink-2); align-self: center; }
 .row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
 select.inline { min-height: 30px; padding: 2px 8px; font-size: 14px; margin-left: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink); }
 
