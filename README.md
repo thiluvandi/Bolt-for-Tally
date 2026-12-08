@@ -32,6 +32,6 @@ Read a company's books from TallyPrime once, then browse, filter and export them
 - **Check against Tally:** after every read, each ledger's computed closing is compared with Tally's own, and any difference is shown on the Ledgers screen.
 - **Proxy:** a system proxy can swallow calls to Tally on localhost; the server sends them with no proxy.
 
-## Hosted version (GitHub Pages)
+## Hosted version (Vercel)
 
-The `site/` folder is published to GitHub Pages by `.github/workflows/pages.yml`. The hosted page can't reach Tally yet: it has no `/tally` server, and browsers stop an https page from calling Tally on `http://localhost`. Until it goes through the Bolt Yards GSTR extension's Tally connection, read your books with the local version above. Only `post()` in `site/js/tally.js` needs to change for that.
+Import this repo in Vercel; `vercel.json` serves the `site/` folder as a static site (no build step). The hosted page can't reach Tally yet: it has no `/tally` server, and browsers stop an https page from calling Tally on `http://localhost`. Until it goes through the Bolt Yards GSTR extension's Tally connection, read your books with the local version above. Only `post()` in `site/js/tally.js` needs to change for that.
