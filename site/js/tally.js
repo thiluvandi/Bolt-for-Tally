@@ -67,7 +67,7 @@ const coll = (id, type, fetch) => `<COLLECTION NAME="${id}" ISMODIFY="No"><TYPE>
 //    extension popup's "Tally connection".
 // On localhost, setting localStorage tx_via = 'ext' forces the extension (for testing).
 export const isHosted = !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-export const MIN_EXT = '1.21.0';
+export const MIN_EXT = '1.21.1';
 const EXT_NAME = 'GSTR downloader by BoltYards.com';
 const forceExt = (() => { try { return localStorage.getItem('tx_via') === 'ext'; } catch { return false; } })();
 export const usesExtension = isHosted || forceExt;
